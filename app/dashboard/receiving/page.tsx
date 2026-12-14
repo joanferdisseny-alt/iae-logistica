@@ -7,6 +7,7 @@ export default async function ReceivingPage() {
   const {supabase,isAdmin,profile,roleCode}=await requireAccess();
   type Option={id:string;name:string;headquarters_id:string};
   const destinations = Promise.all((["headquarters", "locations", "inventory_containers"] as const).map(async table => {
+    if (!isAdmin && table !== "headquarters") return [];
     const target: Option[] = [];
     for(let from=0;;from+=500) {
       const query=supabase.from(table).select(table==="headquarters"?"id, name":"id, name, headquarters_id").eq("is_active",true).order("name").order("id").range(from,from+499);
@@ -31,5 +32,5 @@ export default async function ReceivingPage() {
   }
   const [sites, locations, containers] = await destinations;
   if (!sites || !locations || !containers) return <p className="ec-error">No se pudieron cargar las sedes y destinos. Vuelve a cargar la página.</p>;
-  return <Receiving sites={sites} locations={locations} containers={containers} templates={templates} isAdmin={isAdmin} canCreate={canCreate} initialSite={profile.headquarters_id??sites[0]?.id??""}/>;
+  return <Receiving sites={sites} locations={locations} containers={containers} templates={templates} isAdmin={isAdmin} canCreate={canCreate} initialSite={sites.find(site => site.id === profile.headquarters_id)?.id ?? sites[0]?.id ?? ""}/>;
 }

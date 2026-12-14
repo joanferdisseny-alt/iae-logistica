@@ -25,8 +25,11 @@ export function Receiving({sites,locations,containers,templates,isAdmin,canCreat
   const [received,setReceived]=useState(false);
   const [locked,setLocked]=useState(false);
   const serial=useRef(0);
+  const restored = useRef(false);
   const router=useRouter();
   useEffect(()=>{
+    if (restored.current) return;
+    restored.current = true;
     try {
       const saved=JSON.parse(sessionStorage.getItem("iae-receiving-code")??"null");
       if(saved && sites.some(s=>s.id===saved.site) && typeof saved.code==="string" && saved.code.length<=128){setSite(saved.site);setCode(saved.code);}
@@ -42,10 +45,24 @@ export function Receiving({sites,locations,containers,templates,isAdmin,canCreat
     }catch{if(request===serial.current)setError("No se pudo consultar el código. No se ha modificado el inventario.");}
     finally{if(request===serial.current)setBusy(false);}
   }
+  async function refreshReceipt() {
+    const request = ++serial.current;
+    setReceived(true);
+    router.refresh();
+    const response = await lookupBarcode(code, site).catch(() => null);
+    if (request !== serial.current) return;
+    if (response?.barcode && !response.error) setLookup(response);
+    else setError("Entrada registrada. No se pudieron actualizar las existencias. Vuelve a consultar el código.");
+  }
+  function resetSearch() {
+    ++serial.current;
+    setLookup(null); setCode(""); setReceived(false); setError("");
+    try { sessionStorage.removeItem("iae-receiving-code"); } catch {}
+  }
   return <div className="ec-page"><section className="ec-card">
-    <div className="ec-card-header"><h1 className="ec-h1">Recepción de material</h1></div>
+    <div className="ec-card-header"><h1 className="ec-h1">{isAdmin ? "Recepción de material" : "Consultar código de barras"}</h1></div>
     <div className="ec-card-body ec-stack">
-      <p className="ec-help">Lee el código del envase. No se añadirá stock hasta confirmar la recepción. Se busca en todo el catálogo de la sede.</p>
+      <p className="ec-help">{!sites.length ? "No tienes una sede activa. Consulta con administración." : isAdmin ? "Escanea o escribe el código del envase. Podrás revisar la entrada antes de confirmar el stock." : "Escanea o escribe un código para consultar las existencias de tu sede. Si no se encuentra, puedes avisar a logística."}</p>
       {!lookup && <>
         <form className="ec-form-grid" onSubmit={e=>{e.preventDefault();void search(code);}}>
           <label className="ec-label">Sede<select className="ec-select" value={site} disabled={busy||!isAdmin} onChange={e=>{setSite(e.target.value);setError("");}} required>
@@ -59,7 +76,7 @@ export function Receiving({sites,locations,containers,templates,isAdmin,canCreat
       {error&&<p role="alert" className="ec-error">{error}</p>}
       {lookup && <>
         <div className="ec-row-wrap"><strong>{sites.find(s=>s.id===site)?.name} · Código {code}</strong>
-          <button className="ec-btn" type="button" disabled={locked} onClick={()=>{setLookup(null);setCode("");setReceived(false);}}>Leer otro código</button></div>
+          <button className="ec-btn" type="button" disabled={locked} onClick={resetSearch}>Leer otro código</button></div>
         {lookup.barcode ? <>
           <h2 className="ec-h2"><Link href={`/dashboard/inventory/${lookup.barcode.item_id}`}>{lookup.barcode.inventory_items.name}</Link></h2>
           <p>Variante: <strong>{lookup.barcode.inventory_variants.brand} {lookup.barcode.inventory_variants.model}</strong> · {lookup.barcode.units_per_pack} {lookup.barcode.inventory_items.unit||"uds."}/envase</p>
@@ -69,7 +86,7 @@ export function Receiving({sites,locations,containers,templates,isAdmin,canCreat
               <div><strong>{positionLabel(p)}</strong><p className="ec-help">{p.inventory_stock_lots.code} · {p.inventory_stock_lots.expiration_date??"Sin caducidad"}</p></div><strong>{p.quantity} {lookup.barcode?.inventory_items.unit||"uds."}</strong>
             </div>)}</div>{!lookup.positions.length&&<p>Sin existencias.</p>}
           </details>
-          {isAdmin ? <ReceiptForm key={receiptKey} barcode={lookup.barcode} locations={locations.filter(l=>l.headquarters_id===site)} containers={containers.filter(c=>c.headquarters_id===site)} onLock={setLocked} onReceived={()=>{setReceived(true);router.refresh();void lookupBarcode(code,site).then(value=>{if(!value.error)setLookup(value);}).catch(()=>{});}}/>
+          {isAdmin ? <ReceiptForm key={receiptKey} barcode={lookup.barcode} locations={locations.filter(l=>l.headquarters_id===site)} containers={containers.filter(c=>c.headquarters_id===site)} onLock={setLocked} onReceived={refreshReceipt}/>
             : <p className="ec-help">Puedes consultar el artículo. Administración registra las entradas de stock.</p>}
           {received&&<p className="ec-help">Para otra compra, pulsa «Leer otro código». No vuelvas a confirmar esta recepción.</p>}
         </> : <UnknownCode code={code} site={site} isAdmin={isAdmin} canCreate={canCreate} templates={templates} onLock={setLocked} onLinked={()=>void search(code)}/>}

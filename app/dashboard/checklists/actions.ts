@@ -16,12 +16,19 @@ export async function createChecklist(_previous: ChecklistState, form: FormData)
   });
   if (error || !data) return { error: checklistError(error) };
   revalidatePath("/dashboard/checklists");
+  revalidatePath(`/dashboard/locations/containers/${v.containerId}`);
+  revalidatePath("/dashboard");
   redirect(`/dashboard/checklists/${data}`);
 }
 
 export async function saveChecklistLine(_previous: ChecklistState, form: FormData): Promise<ChecklistState> {
   const { supabase } = await requireAccess();
-  const result = form.get("intent") === "ok" ? "ok" : form.get("result");
+  const selected = form.get("result");
+  const confirm = form.get("intent") === "ok";
+  if (confirm && selected !== "pending" && selected !== "ok") {
+    return { error: "Hay una incidencia seleccionada. Guárdala o cambia el resultado a «En su sitio»." };
+  }
+  const result = confirm ? "ok" : selected;
   const parsed = saveLineSchema.safeParse({
     lineId: form.get("lineId"), revision: form.get("revision"), result,
     quantity: result === "ok" || result === "pending" ? null : form.get("quantity"),
@@ -51,5 +58,6 @@ export async function closeChecklist(_previous: ChecklistState, form: FormData):
   if (error) return { error: checklistError(error) };
   revalidatePath("/dashboard/checklists", "layout");
   revalidatePath("/dashboard/locations", "layout");
+  revalidatePath("/dashboard");
   return { success: "Revisión cerrada. El resultado queda guardado en el historial." };
 }

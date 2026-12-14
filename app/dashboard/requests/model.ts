@@ -5,7 +5,7 @@ export type RequestStatus = (typeof requestStatuses)[number];
 export const statusLabels: Record<RequestStatus, string> = {
   pending: "Pendiente",
   accepted: "Aceptada",
-  preparing: "En preparacion",
+  preparing: "En preparación",
   completed: "Completada",
   cancelled: "Cancelada"
 };

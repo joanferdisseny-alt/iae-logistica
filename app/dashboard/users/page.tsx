@@ -15,16 +15,16 @@ export default async function UsersManagementPage({ searchParams }: {
   if (!isAdmin) redirect("/dashboard");
   const filters = parseUserFilters(await searchParams);
 
-  const { data: roles, error: rolesError } = await supabase.from("app_roles")
-    .select("id, code, name").order("name").returns<RoleRecord[]>();
-  if (rolesError || !roles) throw new Error("No se pueden cargar los roles de usuario.");
-  const headquarters: HeadquartersRow[] = [];
-  for (let from = 0; ; from += 500) {
-    const { data, error } = await supabase.from("headquarters").select("id, name, is_active")
-      .order("name").order("id").range(from, from + 499).returns<HeadquartersRow[]>();
-    if (error || !data) throw new Error("No se pueden cargar las sedes.");
-    headquarters.push(...data);
-    if (data.length < 500) break;
+  async function loadSites() {
+    const headquarters: HeadquartersRow[] = [];
+    for (let from = 0; ; from += 500) {
+      const { data, error } = await supabase.from("headquarters").select("id, name, is_active")
+        .order("name").order("id").range(from, from + 499).returns<HeadquartersRow[]>();
+      if (error || !data) throw new Error("No se pueden cargar las sedes.");
+      headquarters.push(...data);
+      if (data.length < 500) break;
+    }
+    return headquarters;
   }
 
   let query = supabase.from("profiles")
@@ -33,8 +33,12 @@ export default async function UsersManagementPage({ searchParams }: {
   if (filters.q) query = query.ilike("full_name", `%${escapeUserSearch(filters.q)}%`);
   if (filters.site) query = query.eq("headquarters_id", filters.site);
   if (filters.status) query = query.eq("is_active", filters.status === "active");
-  const { data: members, error, count } = await query
-    .range((filters.page - 1) * usersPageSize, filters.page * usersPageSize - 1).returns<AdminProfileRow[]>();
+  const [{ data: roles, error: rolesError }, headquarters, { data: members, error, count }] = await Promise.all([
+    supabase.from("app_roles").select("id, code, name").order("name").returns<RoleRecord[]>(),
+    loadSites(),
+    query.range((filters.page - 1) * usersPageSize, filters.page * usersPageSize - 1).returns<AdminProfileRow[]>()
+  ]);
+  if (rolesError || !roles) throw new Error("No se pueden cargar los roles de usuario.");
   if (error || !members || count === null) throw new Error("No se pueden cargar los usuarios. Vuelve a intentarlo.");
   const lastPage = Math.max(1, Math.ceil(count / usersPageSize));
   if (filters.page > lastPage) redirect(userListHref(filters, lastPage));

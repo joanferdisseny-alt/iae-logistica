@@ -153,9 +153,11 @@ export default async function InventoryItemPage({
   const { data: item, error: itemError } = await itemQuery.maybeSingle<ItemDetail>();
   if (itemError) throw new Error("No se pudo cargar la ficha. Comprueba el contrato SQL y los permisos.");
   if (!item) notFound();
-  const productResult = await supabase.from("inventory_catalog_items")
+  const productQuery = supabase.from("inventory_catalog_items")
     .select("id, name, is_size_group, current_stock, unit, size_count, variants")
-    .contains("item_ids", [item.id]).maybeSingle<SizeProduct>();
+    .contains("item_ids", [itemId]);
+  if (!isAdmin) productQuery.eq("headquarters_id", profile.headquarters_id);
+  const productResult = await productQuery.maybeSingle<SizeProduct>();
   if (productResult.error || !productResult.data) return <section className="ec-card"><div className="ec-card-body ec-stack">
     <h1 className="ec-h1">No se pudo cargar el catálogo</h1>
     <p className="ec-error" role="alert">{isAdmin ? "Comprueba supabase/upgrade-size-catalog.sql. No se muestra un desglose parcial ni es necesario volver a importar el stock." : "No se pudo cargar la ficha completa. Contacta con un administrador."}</p>

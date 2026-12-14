@@ -74,6 +74,8 @@ test('empty credentials do not contact Supabase', async () => {
 test('successful sign in preserves safe QR destinations and rejects external redirects', async () => {
   for (const [next, expected] of [
     ['/dashboard/stock/abc', '/dashboard/stock/abc'], ['/dashboard?view=all', '/dashboard?view=all'],
+    ['/dashboard/../auth/code', '/dashboard'], ['/dashboard/%2e%2e//example.org', '/dashboard'],
+    ['/dashboard/inventory?q=broca%20de%208', '/dashboard/inventory?q=broca%20de%208'],
     ['https://example.org', '/dashboard'], ['//example.org', '/dashboard'],
     ['/dashboard-evil', '/dashboard'], ['/dashboard/\\example.org', '/dashboard']
   ]) {

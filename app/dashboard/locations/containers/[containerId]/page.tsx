@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { readAllRows } from "@/lib/read-all";
 import { requireAccess } from "@/lib/auth/context";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -26,14 +28,10 @@ type ContainerItemRow = {
   id: string;
   inventory_stock_lots: { code: string; expiration_date: string | null };
   quantity: number;
-  notes: string | null;
   inventory_items: {
     id: string;
     name: string;
-    category: string;
-    current_stock: number;
     unit: string | null;
-    status: string;
   } | null;
 };
 
@@ -44,12 +42,6 @@ const containerTypeLabels: Record<string, string> = {
   transport: "Transporte"
 };
 
-function badgeClass(status: string) {
-  if (status === "ok") return "ec-badge-ok";
-  if (status === "low") return "ec-badge-warn";
-  return "ec-badge-bad";
-}
-
 export default async function ContainerDetailPage({
   params
 }: {
@@ -57,28 +49,21 @@ export default async function ContainerDetailPage({
 }) {
   const { containerId } = await params;
   const { supabase, isAdmin } = await requireAccess();
-  const { data: container, error: containerError } = await supabase
-      .from("inventory_containers")
+  if (!z.string().uuid().safeParse(containerId).success) notFound();
+  const [box, containerItems, draft] = await Promise.all([
+    supabase.from("inventory_containers")
       .select("id, name, code, container_type, description, headquarters(name), locations(name)")
-      .eq("id", containerId)
-      .maybeSingle<ContainerRow>();
-  if (containerError) throw new Error("No se ha podido cargar la caja.");
+      .eq("id", containerId).maybeSingle<ContainerRow>(),
+    readAllRows((from, to) => supabase.from("inventory_stock_positions")
+      .select("id, quantity, inventory_stock_lots(code, expiration_date), inventory_items(id, name, unit)")
+      .eq("container_id", containerId).gt("quantity", 0).order("id").range(from, to).returns<ContainerItemRow[]>()),
+    supabase.from("container_checklists").select("id").eq("container_id", containerId)
+      .eq("status", "draft").maybeSingle<{ id: string }>()
+  ]);
+  if (box.error) throw new Error("No se ha podido cargar la caja.");
+  const container = box.data;
   if (!container) notFound();
-
-  const containerItems: ContainerItemRow[] = [];
-  for (let from = 0; ; from += 500) {
-    const { data, error } = await supabase
-      .from("inventory_stock_positions")
-      .select("id, quantity, inventory_stock_lots(code, expiration_date), inventory_items(id, name, category, current_stock, unit, status)")
-      .eq("container_id", containerId)
-      .gt("quantity", 0)
-      .order("id")
-      .range(from, from + 499)
-      .returns<ContainerItemRow[]>();
-    if (error || !data) throw new Error("No se ha podido cargar el contenido de la caja.");
-    containerItems.push(...data);
-    if (data.length < 500) break;
-  }
+  const today = todayInSpain();
 
   return (
     <div className="ec-page">
@@ -90,8 +75,10 @@ export default async function ContainerDetailPage({
               <h1 className="ec-h1">{container.name}</h1>
             </div>
             <div className="ec-actions">
-              <CreateChecklistModal boxes={[{ id: container.id, name: container.name, headquarters: container.headquarters }]}
-                defaultContainerId={container.id} today={todayInSpain()} />
+              {draft.error ? <span className="ec-error">No se pudo consultar la revisión abierta.</span> :
+                draft.data ? <Link className="ec-btn ec-btn-primary" href={`/dashboard/checklists/${draft.data.id}`}>Abrir checklist en curso</Link> :
+                containerItems.length > 0 && <CreateChecklistModal boxes={[{ id: container.id, name: container.name, headquarters: container.headquarters }]}
+                defaultContainerId={container.id} today={today} />}
               <Link className="ec-btn" href={`/dashboard/checklists?container=${container.id}`}>Historial de checklists</Link>
               <span className="ec-badge ec-badge-ok">
                 {containerTypeLabels[container.container_type] ?? container.container_type}
@@ -127,7 +114,7 @@ export default async function ContainerDetailPage({
           <div className="ec-card-body ec-list">
             {containerItems?.length ? (
               containerItems.map((entry) => (
-                <div className="ec-list-item" key={entry.id}>
+                <div className="ec-list-item ec-box-content" key={entry.id}>
                   <div>
                     {entry.inventory_items ? (
                       <Link className="ec-link-strong" href={`/dashboard/inventory/${entry.inventory_items.id}`}>
@@ -138,17 +125,16 @@ export default async function ContainerDetailPage({
                     )}
                     <div className="ec-muted">
                       {entry.quantity} {entry.inventory_items?.unit ?? "uds."}
-                      {` · Lote: ${entry.inventory_stock_lots.code} · Caducidad: ${entry.inventory_stock_lots.expiration_date ?? "Sin fecha"}`}
+                      {` · Lote: ${entry.inventory_stock_lots.code} · Caducidad: ${entry.inventory_stock_lots.expiration_date?.split("-").reverse().join("/") ?? "Sin fecha"}`}
                     </div>
                   </div>
-                  <span className={`ec-badge ${badgeClass(entry.inventory_items?.status ?? "low")}`}>
-                    {entry.inventory_items?.status ?? "sin dato"}
-                  </span>
+                  {entry.inventory_stock_lots.expiration_date && entry.inventory_stock_lots.expiration_date < today &&
+                    <span className="ec-badge ec-badge-bad">Lote caducado</span>}
                   <QrModal label="QR de existencias" path={stockQrPath(entry.id)} title={`${entry.inventory_items?.name ?? "Artículo"} · ${container.name} · Lote ${entry.inventory_stock_lots.code}`} />
                 </div>
               ))
             ) : (
-              <p className="ec-muted">Esta caja todavía no tiene artículos asignados.</p>
+              <p className="ec-muted">La caja está vacía. Para iniciar un checklist debe tener material asignado.</p>
             )}
           </div>
         </article>

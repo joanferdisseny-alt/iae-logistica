@@ -88,7 +88,7 @@ test("non-admin creation ignores forged site and author; admin can choose anothe
     assert.equal(h.writes[0].created_by, undefined);
     assert.equal(h.writes[0].status, undefined);
     assert.equal(h.writes[0].quantity, 1.125);
-    assert.deepEqual(h.paths, ["/dashboard/requests"]);
+    assert.deepEqual(h.paths, ["/dashboard/requests", "/dashboard"]);
   }
 });
 test('personal role can request free-text material in own site but cannot reference internal stock',async()=>{
@@ -114,7 +114,7 @@ test("status writes only status and compares expected status to detect concurren
   assert.ok((await h.actions.changeRequestStatus({}, form({ requestId, expectedStatus: "pending", status: "accepted", headquarters_id: otherSite }))).success);
   assert.deepEqual(JSON.parse(JSON.stringify(h.writes)), [{ status: "accepted" }]);
   assert.deepEqual(h.filters, [["id", requestId], ["status", "pending"]]);
-  assert.deepEqual(h.paths, ["/dashboard/requests", `/dashboard/requests/${requestId}`]);
+  assert.deepEqual(h.paths, ["/dashboard/requests", "/dashboard", `/dashboard/requests/${requestId}`]);
   for (const options of [{ stale: true }, { error: { code: "42501" } }]) {
     const denied = harness(options);
     assert.ok((await denied.actions.changeRequestStatus({}, form({ requestId, expectedStatus: "pending", status: "accepted" }))).error);

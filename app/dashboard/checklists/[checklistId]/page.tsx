@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireAccess } from "@/lib/auth/context";
-import { ChecklistLineForm, CloseChecklistForm } from "../forms";
+import { ChecklistFilter, ChecklistLineForm, CloseChecklistForm } from "../forms";
 import { checklistProgress, eventLabels, resultLabels, statusLabels, type Checklist, type ChecklistLine } from "../model";
 import { formatRequestDate } from "@/app/dashboard/requests/model";
 import { ScanReturns } from "../scan-return";
@@ -24,9 +24,12 @@ export default async function ChecklistPage({ params }: { params: Promise<{ chec
     lines.push(...response.data);
     if (response.data.length<500) break;
   }
-  const { data: managesSite, error: permissionError } = await supabase.rpc("can_manage_logistics_requests", { p_headquarters_id:checklist.headquarters_id });
-  if (permissionError) throw new Error("No se pudieron comprobar los permisos de revisión.");
-  const canEdit = checklist.status==='draft' && (isAdmin || checklist.created_by===user.id || managesSite===true);
+  let canEdit = checklist.status === "draft" && (isAdmin || checklist.created_by === user.id);
+  if (checklist.status === "draft" && !canEdit) {
+    const { data, error } = await supabase.rpc("can_manage_logistics_requests", { p_headquarters_id: checklist.headquarters_id });
+    if (error) throw new Error("No se pudieron comprobar los permisos de revisión.");
+    canEdit = data === true;
+  }
   const progress = checklistProgress(lines);
   return <div className="ec-page">
     <section className="ec-card"><div className="ec-card-body ec-stack">
@@ -43,7 +46,8 @@ export default async function ChecklistPage({ params }: { params: Promise<{ chec
       {checklist.summary && <p className="ec-checklist-notes">{checklist.summary}</p>}
     </div></section>
     {canEdit && <ScanReturns checklistId={checklist.id} />}
-    <div className="ec-checklist-lines">{lines.map(line => <section className="ec-card" key={line.id}>
+    <ChecklistFilter total={progress.total} remaining={progress.total - progress.checked} issues={progress.issues}>
+    {lines.map(line => <section className="ec-card" key={line.id} data-result={line.result}>
       <div className="ec-card-body ec-stack">
         <div className="ec-row ec-row-between ec-row-wrap"><Link className="ec-link-strong" href={`/dashboard/inventory/${line.item_id}`}>{line.item_name}</Link>
           <span className={`ec-badge ${line.result==='ok' ? 'ec-badge-ok' : line.result==='pending' ? 'ec-badge-neutral' : 'ec-badge-bad'}`}>{resultLabels[line.result]}</span></div>
@@ -52,7 +56,7 @@ export default async function ChecklistPage({ params }: { params: Promise<{ chec
         {line.checked_at && <p className="ec-help">Guardado por {line.checked_by_name} · {formatRequestDate(line.checked_at)}</p>}
         {canEdit ? <ChecklistLineForm key={`${line.id}-${line.revision}`} line={line} /> : line.notes && <p className="ec-checklist-notes">{line.notes}</p>}
       </div>
-    </section>)}</div>
+    </section>)}</ChecklistFilter>
     {canEdit && <section className="ec-card"><div className="ec-card-header"><h2 className="ec-h2">Cerrar revisión</h2></div><div className="ec-card-body">
       <CloseChecklistForm id={checklist.id} pendingCount={progress.total-progress.checked} locationName={checklist.location_name} />
     </div></section>}

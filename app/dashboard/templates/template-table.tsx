@@ -26,7 +26,7 @@ export function TemplateTable({ rows, searchable = false }: { rows: TemplateSumm
   const prefix = useId();
   const toggle = (id: string) => setSelectedId((current) => current === id ? null : id);
   if (searchable && rows.length) return <SearchableTemplates rows={rows} />;
-  if (!rows.length) return <p className="ec-muted ec-template-empty">Todavía no hay tipos de artículo. Crea el primero con «Nuevo tipo».</p>;
+  if (!rows.length) return <p className="ec-muted ec-template-empty">Todavía no hay plantillas de producto. Crea la primera con «Nueva plantilla».</p>;
 
   return <div className="ec-template-table-wrap">
     <table className="ec-table ec-template-table" data-columns="3">

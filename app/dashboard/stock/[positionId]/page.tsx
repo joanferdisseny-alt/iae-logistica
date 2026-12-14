@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireAccess } from "@/lib/auth/context";
 import { QrModal } from "@/app/dashboard/qr-modal";
 import { stockQrPath } from "@/app/dashboard/checklists/scan-model";
+import { inventoryToday } from "@/lib/inventory/expiry-status";
 
 export const dynamic = "force-dynamic";
 
@@ -34,12 +35,14 @@ export default async function StockQrPage({ params }: { params: Promise<{ positi
       <p><strong>Destino:</strong> {box ? `Caja: ${box.name}` : position.locations?.name ?? "Sin ubicación asignada"}</p>
       {box?.locations && <p className="ec-help">Ubicación de la caja: {box.locations.name}</p>}
       <p><strong>Existencias actuales:</strong> {position.quantity} {position.inventory_items?.unit ?? "uds."}</p>
-      <p className="ec-help">Lote: {lot?.code ?? "No disponible"} · Caducidad: {lot?.expiration_date ?? "Sin fecha"}</p>
+      <p className="ec-help">Lote: {lot?.code ?? "No disponible"} · Caducidad: {lot?.expiration_date?.split("-").reverse().join("/") ?? "Sin fecha"}</p>
+      {lot?.expiration_date && lot.expiration_date < inventoryToday() && <div><span className="ec-badge ec-badge-bad">Lote caducado</span></div>}
       {variant && <p className="ec-help">Marca / modelo: {[variant.brand, variant.model].filter(Boolean).join(" · ")}</p>}
       {Number(position.quantity) === 0 && <p className="ec-help">No quedan existencias en este destino. La etiqueta se conserva para consultar su referencia; no acredita una devolución.</p>}
       <p className="ec-help">Para comprobar devoluciones, abre el checklist de la caja y utiliza «Escanear devoluciones». Abrir este enlace no registra ninguna comprobación.</p>
       <div className="ec-actions">
         <Link className="ec-btn" href={`/dashboard/inventory/${position.item_id}`}>Ver artículo</Link>
+        <Link className="ec-btn" href={`/dashboard/inventory/${position.item_id}?section=stock`}>Ver existencias</Link>
         {position.container_id && <>
           <Link className="ec-btn" href={`/dashboard/locations/containers/${position.container_id}`}>Ver caja</Link>
           <Link className="ec-btn ec-btn-primary" href={`/dashboard/checklists?container=${position.container_id}`}>Checklists de esta caja</Link>

@@ -24,6 +24,8 @@ Esta reorganización no requiere SQL ni cambios en datos existentes. La agrupaci
 
 ## Actualizar el proyecto existente
 
+Si ya están instalados el catálogo por tallas, las cuentas y las importaciones, la optimización opcional de diciembre se aplica con `supabase/upgrade-policy-plans.sql` en SQL Editor tras una copia de seguridad. Prueba antes en una réplica si personalizaste políticas. El script cambia las expresiones de 14 políticas de acceso, conserva los permisos por sede y no escribe en el inventario. No hace falta aplicarlo para usar las mejoras de interfaz. Para instalaciones nuevas va incluido en `install.sql`.
+
 Para activar Uniformidad y el acceso personal, ejecuta `supabase/upgrade-uniformity.sql` completo en SQL Editor del proyecto Supabase de la aplicación, antes de desplegar este código. Incluye las subcategorías y las actualizaciones anteriores. Conserva el catálogo existente y registra las migraciones para no repetirlas. No uses `install.sql` sobre una base con datos. Haz una copia de seguridad antes de actualizar.
 
 En **Fichas > Categorías**, el administrador puede elegir una categoría superior al crear o editar. La tabla y los selectores muestran la ruta completa. El filtro del inventario incluye las subcategorías; no se puede eliminar una categoría con subcategorías, fichas o artículos asociados. Los campos siguen siendo configurables por ficha, sin herencia automática entre categorías.

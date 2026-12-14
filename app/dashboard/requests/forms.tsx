@@ -16,7 +16,8 @@ export function CreateRequestModal({ headquarters, defaultHeadquartersId, isAdmi
   const titleId = useId();
   const descriptionId = useId();
   const [state, action, pending] = useActionState(createRequest, {});
-  const [headquartersId, setHeadquartersId] = useState(defaultHeadquartersId ?? headquarters[0]?.id ?? "");
+  const [notes, setNotes] = useState("");
+  const [headquartersId, setHeadquartersId] = useState(headquarters.find(site => site.id === defaultHeadquartersId)?.id ?? headquarters[0]?.id ?? "");
   return <>
     <button ref={opener} className="ec-btn ec-btn-primary" type="button" disabled={!headquarters.length}
       onClick={() => dialog.current?.showModal()}>Pedir material</button>
@@ -29,7 +30,7 @@ export function CreateRequestModal({ headquarters, defaultHeadquartersId, isAdmi
       </div>
       <form action={action} className="ec-modal-body ec-stack">
         <fieldset className="ec-stack" disabled={pending} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <p id={descriptionId} className="ec-help">Solicita un material por solicitud. No se envia correo ni se modifica el stock.</p>
+        <p id={descriptionId} className="ec-help">Pide un artículo por solicitud. Podrás seguir su estado en Solicitudes.</p>
         <label className="ec-label"><span>Sede</span>
           <select name="headquartersId" className="ec-select" required disabled={!isAdmin}
             value={headquartersId} onChange={(event) => setHeadquartersId(event.target.value)}>
@@ -38,7 +39,8 @@ export function CreateRequestModal({ headquarters, defaultHeadquartersId, isAdmi
         </label>
         <RequestMaterialFields key={headquartersId} headquartersId={headquartersId} personal={personal} />
         <label className="ec-label"><span>Notas (opcional)</span>
-          <textarea className="ec-textarea" name="notes" maxLength={2000} rows={3} />
+          <textarea className="ec-textarea" placeholder="Indica para qué actividad o fecha lo necesitas" name="notes" maxLength={2000} rows={3}
+            value={notes} onChange={(event) => setNotes(event.target.value)} />
         </label>
         {state.error && <p className="ec-error" role="alert">{state.error}</p>}
         <button className="ec-btn ec-btn-primary" type="submit" disabled={pending}>
@@ -60,7 +62,8 @@ export function RequestStatusForm({ requestId, status, options }: {
     <input type="hidden" name="expectedStatus" value={status} />
     <div className="ec-row ec-row-wrap">
       <label className="ec-label"><span>Nuevo estado</span>
-        <select key={status} className="ec-select" name="status" defaultValue={options[0]} disabled={pending}>
+        <select key={status} className="ec-select" name="status" defaultValue="" required disabled={pending}>
+          <option value="" disabled>Elige un estado</option>
           {options.map((value) => <option key={value} value={value}>{statusLabels[value]}</option>)}
         </select>
       </label>

@@ -35,18 +35,31 @@ export function QuickNavigation({ roleCode }: { roleCode: string }) {
       <Icon name="search" /><span>Ir a…</span><kbd>Ctrl / ⌘ K</kbd>
     </button>
     <dialog ref={dialog} className="ec-quick-dialog" aria-labelledby={titleId} onClose={() => setOpen(false)} onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
-      <div className="ec-quick-inner">
-        <header><div><h2 id={titleId} className="ec-h2">¿Dónde quieres ir?</h2><p className="ec-help">Accede a una sección sin recorrer el menú.</p></div>
+      <div className="ec-quick-inner" onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        const targets = Array.from(event.currentTarget.querySelectorAll<HTMLAnchorElement>("a"));
+        if (event.key === "Enter" && event.target === input.current) {
+          event.preventDefault();
+          targets[0]?.click();
+        }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const current = targets.indexOf(document.activeElement as HTMLAnchorElement);
+          const next = event.key === "ArrowDown" ? current + 1 : current === -1 ? targets.length - 1 : current - 1;
+          (targets[next] ?? input.current)?.focus();
+        }
+      }}>
+        <header><div><h2 id={titleId} className="ec-h2">¿Dónde quieres ir?</h2><p className="ec-help">Usa las flechas para elegir y pulsa Intro para abrir.</p></div>
           <button className="ec-btn ec-icon-button" type="button" onClick={() => dialog.current?.close()} aria-label="Cerrar navegación rápida"><Icon name="close" /></button>
         </header>
         <label className="ec-sr-only" htmlFor={`${titleId}-search`}>Buscar sección</label>
-        <div className="ec-quick-input"><Icon name="search" /><input ref={input} id={`${titleId}-search`} className="ec-input" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Categorías, cajas, usuarios…"
-          onKeyDown={event => { if (event.key === "ArrowDown" || event.key === "Enter") { event.preventDefault(); dialog.current?.querySelector<HTMLAnchorElement>(".ec-quick-results a")?.focus(); } }} /></div>
+        <div className="ec-quick-input"><Icon name="search" /><input ref={input} id={`${titleId}-search`} className="ec-input" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={roleCode === "volunteer" ? "Mi material, solicitudes…" : "Sección o nombre del artículo…"}
+          maxLength={120} /></div>
         <nav className="ec-quick-results" aria-label="Resultados de secciones">
           {links.map(link => <Link key={link.href} href={link.href} prefetch={false} onClick={() => dialog.current?.close()}><Icon name={link.icon ?? "list"} /><span><strong>{link.label}</strong><small>{link.area}</small></span><Icon name="arrow" /></Link>)}
         </nav>
         {!links.length && <p className="ec-help" role="status">No hay secciones con ese nombre.</p>}
-        {roleCode !== "volunteer" && <footer><Link href="/dashboard/inventory" prefetch={false} onClick={() => dialog.current?.close()}>¿Buscas un artículo? Abrir el buscador de inventario <Icon name="arrow" /></Link></footer>}
+        {roleCode !== "volunteer" && <footer><Link href={query.trim() ? "/dashboard/inventory?q=" + encodeURIComponent(query.trim()) : "/dashboard/inventory"} prefetch={false} onClick={() => dialog.current?.close()}>{query.trim() ? "Buscar «" + query.trim() + "» en el inventario" : "Buscar un artículo en el inventario"} <Icon name="arrow" /></Link></footer>}
       </div>
     </dialog>
   </>;

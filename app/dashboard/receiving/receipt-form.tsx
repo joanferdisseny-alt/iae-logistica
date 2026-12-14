@@ -28,7 +28,12 @@ export function ReceiptForm({barcode,locations,containers,onReceived,onLock}:{ba
     }catch{/* Recovery is best-effort when browser storage is unavailable. */}
   },[barcode.id,storageKey]);
   useEffect(()=>{onLock(pending||!!preview||!!uncertain.current);return()=>onLock(false);},[pending,preview,onLock]);
-  const total=/^[1-9]\d{0,10}$/.test(packs)?BigInt(packs)*milli(String(barcode.units_per_pack)):0n;
+  const totalFor = (value: string) => /^[1-9]\d{0,10}$/.test(value) ? BigInt(value) * milli(String(barcode.units_per_pack)) : 0n;
+  const total = totalFor(packs);
+  function changePacks(value: string) {
+    setPacks(value);
+    if (rows.length === 1) setRows([{ ...rows[0], quantity: value ? displayQuantity(totalFor(value)) : "" }]);
+  }
   const assigned=rows.reduce((sum,row)=>sum+milli(row.quantity),0n);
   async function save(input:ReceiptInput) {
     if(pending || confirmed) return;
@@ -53,7 +58,7 @@ export function ReceiptForm({barcode,locations,containers,onReceived,onLock}:{ba
     <h3 className="ec-h3">Registrar entrada</h3>
     <fieldset className="ec-stack ec-receiving-fieldset" disabled={pending||confirmed||!!preview||!!uncertain.current}>
       <div className="ec-form-grid">
-        <label className="ec-label">Envases recibidos<input className="ec-input" type="number" min="1" step="1" max="99999999999" value={packs} onChange={e=>setPacks(e.target.value)} required/></label>
+        <label className="ec-label">Envases recibidos<input className="ec-input" type="number" min="1" step="1" max="99999999999" value={packs} onChange={e=>changePacks(e.target.value)} required/></label>
         <label className="ec-label">Lote del fabricante (opcional)<input className="ec-input" name="lotCode" maxLength={80}/></label>
         <label className="ec-label">Caducidad del lote {barcode.expiryRequired?"(obligatoria)":"(si corresponde)"}<input className="ec-input" type="date" name="expiration" required={barcode.expiryRequired}/></label>
         <label className="ec-label">Motivo / referencia<input className="ec-input" name="notes" defaultValue="Compra de material" minLength={3} maxLength={1000} required/></label>
@@ -66,11 +71,15 @@ export function ReceiptForm({barcode,locations,containers,onReceived,onLock}:{ba
           <optgroup label="Cajas">{containers.map(c=><option key={c.id} value={`c:${c.id}`}>{c.name}</option>)}</optgroup>
         </select></label>
         <label className="ec-label">Unidades<input className="ec-input" inputMode="decimal" value={row.quantity} onChange={e=>setRows(rows.map(r=>r.key===row.key?{...r,quantity:e.target.value}:r))} required pattern="[0-9]+([.,][0-9]{1,3})?"/></label>
-        <button className="ec-btn" type="button" disabled={rows.length===1} aria-label={`Quitar destino ${rows.indexOf(row)+1}`} onClick={()=>setRows(rows.filter(r=>r.key!==row.key))}>Quitar</button>
+        <button className="ec-btn" type="button" disabled={rows.length===1} aria-label={`Quitar destino ${rows.indexOf(row)+1}`} onClick={() => {
+          const left = rows.filter(r => r.key !== row.key);
+          setRows(left.length === 1 ? [{ ...left[0], quantity: displayQuantity(total) }] : left);
+        }}>Quitar</button>
       </div>)}
       <button className="ec-btn" type="button" disabled={rows.length>=100} onClick={()=>setRows([...rows,{key:nextKey.current++,destination:"",quantity:""}])}>Añadir destino</button>
     </fieldset>
     <p aria-live="polite"><strong>Total recibido: {displayQuantity(total)} · Repartido: {displayQuantity(assigned)}</strong></p>
+    {total > 0n && assigned !== total && <p className="ec-help">{total > assigned ? "Falta repartir" : "Has repartido de más"} · {displayQuantity(total > assigned ? total - assigned : assigned - total)} {barcode.inventory_items.unit || "uds."}</p>}
     {preview && !confirmed && <div className="ec-stock-position ec-stack">
       <strong>Confirmar entrada de {displayQuantity(total)} {barcode.inventory_items.unit||"uds."} de {barcode.inventory_items.name}</strong>
       <p>{barcode.inventory_variants.brand} {barcode.inventory_variants.model} · {rows.length} destino(s). Se sumará al stock actual.</p>

@@ -19,7 +19,21 @@ test('generated installer and repeatable atomic upgrade run on an empty database
   await db.exec(fs.readFileSync('supabase/upgrade-inventory-import.sql','utf8'));
   await db.exec(fs.readFileSync('supabase/upgrade-member-accounts.sql','utf8'));
   await db.exec(fs.readFileSync('supabase/upgrade-size-catalog.sql','utf8'));
-  assert.equal(result.rows.length,15);
+  assert.equal(result.rows.length,16);
+  assert.ok(result.rows.some(row=>row.version==='202612140001_policy_plans.sql'));
+  await db.exec(fs.readFileSync('supabase/upgrade-policy-plans.sql','utf8'));
+  assert.equal((await db.query('select * from iae_internal.migrations')).rows.length,16);
   assert.ok(result.rows.some(row=>row.version==='202610060003_size_catalog.sql'));
   assert.equal((await db.query("select public from storage.buckets where id='inventory-documents'")).rows[0].public,false);
+  await t.test("all public definer functions have fixed paths and deny anonymous execution", async () => {
+    const functions = await db.query(`select proname from pg_proc where pronamespace='public'::regnamespace
+      and prosecdef and (has_function_privilege('anon', oid, 'execute')
+      or not exists(select 1 from unnest(proconfig) x where x like 'search_path=%'))`);
+    assert.deepEqual(functions.rows, []);
+  });
+  await t.test("the twelve identity checks use statement-level subqueries", async () => {
+    const policies = (await db.query("select policyname, concat(qual,with_check) expr from pg_policies where schemaname='public' and concat(qual,with_check) like '%auth.uid()%'")).rows;
+    assert.equal(policies.length, 12);
+    for (const policy of policies) assert.doesNotMatch(policy.expr.replaceAll('SELECT auth.uid()', ''), /auth\.uid\(\)/, policy.policyname);
+  });
 });

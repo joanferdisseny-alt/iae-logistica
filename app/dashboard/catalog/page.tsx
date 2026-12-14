@@ -89,7 +89,9 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   if (showProducts && page > totalPages) redirect(catalogHref({ ...filters, page: totalPages }));
   const children = nodes.filter(node => category ? node.parent_code === category : node.ancestors.length === 0);
-  const trail = selected ? [...selected.ancestors, selected.code].map(code => nodes.find(node => node.code === code)!) : [];
+  const nodesByCode = new Map(nodes.map(node => [node.code, node]));
+  const siteNames = new Map(sites.map(site => [site.id, site.name]));
+  const trail = selected ? [...selected.ancestors, selected.code].map(code => nodesByCode.get(code)!) : [];
   const groups = new Map<string, Product[]>();
   for (const product of products) {
     const products = groups.get(product.category) ?? [];
@@ -103,14 +105,14 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   return <div className="ec-page ec-catalog-explorer">
     <section className="ec-card">
       <div className="ec-card-header ec-row-wrap">
-        <div className="ec-col"><h1 className="ec-h1">Productos</h1><span className="ec-help">Abre una categoría para consultar o dar de alta sus artículos.</span></div>
+        <div className="ec-col"><h1 className="ec-h1">Productos</h1><span className="ec-help">Abre las carpetas para ver los artículos o usa el listado para buscar en todas las categorías.</span></div>
         <div className="ec-actions">
           {isAdmin && <CreateCategoryModal categories={nodes.map(node => ({ code: node.code, name: node.path }))} parentCode={category || undefined} />}
           {showProducts && canCreate && <CreateItemModal categoryCode={category} headquartersId={headquarters || undefined} />}
         </div>
       </div>
       <CatalogViews view="folders" {...filters} />
-      <form className="ec-card-body ec-catalog-filters" method="get" action="/dashboard/catalog">
+      <form key={JSON.stringify([category, q, headquarters])} className="ec-card-body ec-catalog-filters" method="get" action="/dashboard/catalog">
         {category && <input type="hidden" name="category" value={category} />}
         {showProducts && <label className="ec-label">Buscar en esta categoría<input className="ec-input" type="search" name="q" defaultValue={q} maxLength={120} placeholder="Nombre de artículo o prenda…" /></label>}
         {isAdmin ? <label className="ec-label">Sede<select className="ec-select" name="headquarters" defaultValue={headquarters}>
@@ -149,11 +151,11 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           <p className="ec-muted">{q ? "No hay artículos que coincidan con esta búsqueda." : "Todavía no hay artículos en esta selección. Las categorías vacías siguen disponibles para organizar el catálogo."}</p>
           <Link className="ec-btn" href={catalogHref({ headquarters: filters.headquarters })}>Ver todo el catálogo</Link>
         </div></section>}
-        {[...groups].map(([code, products]) => <section className="ec-card ec-catalog-products" key={code} aria-label={nodes.find(node => node.code === code)?.path ?? code}>
+        {[...groups].map(([code, products]) => <section className="ec-card ec-catalog-products" key={code} aria-label={nodesByCode.get(code)?.path ?? code}>
           <div className="ec-card-header"><h3 className="ec-h3"><Link prefetch={false} href={catalogHref({ ...filters, category: code })}>{nodes.find(node => node.code === code)?.path ?? code}</Link></h3></div>
           <ul>{products.map(product => <li className="ec-catalog-product" key={product.id}>
             <div className="ec-catalog-product-main"><Link className="ec-link-strong" prefetch={false} href={`/dashboard/inventory/${product.id}`}>{product.name}</Link>
-              <span className="ec-help">{sites.find(site => site.id === product.headquarters_id)?.name ?? "Sede no disponible"}{product.is_size_group ? ` · ${product.size_count} ${product.size_count === 1 ? "talla" : "tallas"}` : ""}</span>
+              <span className="ec-help">{siteNames.get(product.headquarters_id ?? "") ?? "Sede no disponible"}{product.is_size_group ? ` · ${product.size_count} ${product.size_count === 1 ? "talla" : "tallas"}` : ""}</span>
               {product.is_size_group && <span className="ec-catalog-size-line">{sizeTotals(product.variants).map(size => `${size.size}: ${size.quantity}`).join(" · ")}</span>}
             </div>
             <div className="ec-catalog-product-stock"><strong>{product.current_stock} {product.unit ?? "uds."}</strong>

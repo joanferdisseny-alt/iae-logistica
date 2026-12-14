@@ -68,6 +68,9 @@ test('section search handles accents and words in any order without exposing res
   assert.equal(navigation.searchWorkspaceLinks('reader', 'usuarios').length, 0);
   assert.equal(navigation.searchWorkspaceLinks('editor', 'campos').length, 0);
   assert.equal(navigation.searchWorkspaceLinks('volunteer', 'inventario').length, 0);
+  assert.equal(navigation.searchWorkspaceLinks('volunteer', 'pedir material')[0].href, '/dashboard/requests');
+  assert.equal(navigation.searchWorkspaceLinks('reader', 'codigo barras')[0].label, 'Consultar código');
+  assert.equal(navigation.searchWorkspaceLinks('admin', 'excel')[0].href, '/dashboard/imports');
   assert.deepEqual(Array.from(navigation.searchWorkspaceLinks('volunteer', ''), link => link.href), ['/dashboard/personal', '/dashboard/requests']);
   assert.equal(navigation.searchWorkspaceLinks('admin', '   ').length, 14);
 });

@@ -146,7 +146,7 @@ export default async function InventoryPage({ searchParams }: {
   if (!isAdmin) {
     headquartersQuery.eq("id", userHeadquartersId);
     locationsQuery.eq("headquarters_id", userHeadquartersId);
-  }
+  } else if (headquartersFilter) locationsQuery.eq("headquarters_id", headquartersFilter);
 
   const [itemsResponse, headquartersResponse, locationsResponse, categoriesResponse] = await Promise.all([
     category ? categoriesPromise.then(response => itemsQuery
@@ -217,6 +217,8 @@ export default async function InventoryPage({ searchParams }: {
   const headquarters = headquartersResponse.data;
   const locations = locationsResponse.data;
   const categories = categoryOptions(categoriesResponse.data);
+  const categoryNames = new Map(categories.map(entry => [entry.code, entry.name]));
+  const siteNames = new Map(headquarters.map(site => [site.id, site.name]));
   const locationsById = new Map(locations.map((location) => [location.id, location]));
   const locationPath = (id: string | null) => {
     if (!id) return "Sin ubicación";
@@ -248,7 +250,7 @@ export default async function InventoryPage({ searchParams }: {
           </div>
           {canManage && <div className="ec-actions">
             <details className="ec-inventory-tools"><summary className="ec-btn">Otras acciones</summary><div className="ec-stack">
-              <Link className="ec-btn" href="/dashboard/receiving">Recibir material</Link>
+              <Link className="ec-btn" href="/dashboard/receiving">{isAdmin ? "Recibir material" : "Consultar código"}</Link>
               {isAdmin && <Link className="ec-btn" href="/dashboard/imports">Importar stock</Link>}
               {isAdmin && <InventoryAlertsModal />}
             </div></details>
@@ -257,7 +259,7 @@ export default async function InventoryPage({ searchParams }: {
         </div>
         <CatalogViews view="list" category={category} headquarters={isAdmin ? headquartersFilter ?? "" : ""} q={q} />
         <div className="ec-card-body ec-stack">
-          <form action="/dashboard/inventory" method="get" className="ec-inventory-search">
+          <form key={JSON.stringify([q, category, status, operationalStatus, headquartersFilter])} action="/dashboard/inventory" method="get" className="ec-inventory-search">
             <label className="ec-label">Buscar por nombre
               <input className="ec-input" name="q" type="search" defaultValue={q} maxLength={120} placeholder="Nombre del artículo" />
             </label>
@@ -302,6 +304,7 @@ export default async function InventoryPage({ searchParams }: {
           <p className="ec-help" role="status">
             {totalItems ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, totalItems)} de ${totalItems} artículos` : "0 artículos con estos filtros"}.
             {" "}La búsqueda se realiza en todo el inventario accesible, no solo en esta página.
+            {q && <Link className="ec-link-strong" href="/dashboard/inventory"> Limpiar búsqueda y filtros</Link>}
           </p>
           <div className="ec-inventory-catalog">
             <CatalogTable
@@ -327,15 +330,16 @@ export default async function InventoryPage({ searchParams }: {
                 details: <>
                   <div className="ec-template-detail-heading">
                     <div className="ec-template-description">
-                      <strong>{categories.find(entry => entry.code === item.category)?.name ?? item.category}</strong>
+                      <strong>{categoryNames.get(item.category) ?? item.category}</strong>
                       {item.subtype && <p className="ec-muted">{item.subtype}</p>}
                     </div>
                     <div className="ec-actions ec-template-detail-tools">
                       <Link className="ec-btn ec-btn-primary" href={`/dashboard/inventory/${item.id}`}>Ver ficha completa</Link>
+                      <Link className="ec-btn" href={`/dashboard/inventory/${item.id}?section=${item.is_size_group ? "sizes" : "stock"}`}>{item.is_size_group ? "Ver tallas" : "Ver existencias"}</Link>
                     </div>
                   </div>
                   <dl className="ec-inventory-detail-grid">
-                    <div><dt>Sede</dt><dd>{headquarters.find(site => site.id === item.headquarters_id)?.name ?? "Sede no accesible"}</dd></div>
+                    <div><dt>Sede</dt><dd>{siteNames.get(item.headquarters_id ?? "") ?? "Sede no accesible"}</dd></div>
                     <div><dt>Stock mínimo</dt><dd>{item.minimum_stock !== null ? `${item.minimum_stock} ${item.unit ?? "uds."}` : "Sin configurar"}</dd></div>
                     <div><dt>Caducidad</dt><dd>{item.expiration_date ?? "Sin fecha"}</dd></div>
                     <div><dt>Mantenimiento</dt><dd>{item.maintenance_due_at ?? "Sin fecha"}</dd></div>

@@ -33,7 +33,7 @@ export async function createRequest(_previous: RequestActionState, formData: For
     material: formData.get("material"), quantity: formData.get("quantity"),
     unit: formData.get("unit"), notes: formData.get("notes") ?? ""
   });
-  if (!parsed.success) return { error: "Revisa sede, material, unidad y cantidad positiva (maximo 3 decimales). Notas: maximo 2000 caracteres." };
+  if (!parsed.success) return { error: "Revisa la sede, el material y la unidad. La cantidad debe ser positiva y tener como máximo 3 decimales. Las notas admiten hasta 2000 caracteres." };
   const values = parsed.data;
   if (values.itemId) {
     const { data: item, error } = await supabase.from("inventory_items")
@@ -51,6 +51,7 @@ export async function createRequest(_previous: RequestActionState, formData: For
   if (error?.code === "PGRST204" || error?.code === "42703") return { error: "Falta actualizar la base de datos. Un administrador debe ejecutar supabase/upgrade-2026-09-15.sql." };
   if (error || !data) return { error: "No se pudo crear la solicitud. Comprueba que tu cuenta y la sede siguen activas." };
   revalidatePath("/dashboard/requests");
+  revalidatePath("/dashboard");
   redirect(`/dashboard/requests/${data.id}`);
 }
 
@@ -60,13 +61,14 @@ export async function changeRequestStatus(_previous: RequestActionState, formDat
     requestId: formData.get("requestId"), expectedStatus: formData.get("expectedStatus"),
     status: formData.get("status")
   });
-  if (!parsed.success) return { error: "El cambio de estado no es valido." };
+  if (!parsed.success) return { error: "Elige un estado válido para la solicitud." };
   const { requestId, expectedStatus, status } = parsed.data;
   // RLS is authoritative; the old status also prevents lost concurrent updates.
   const { data, error } = await supabase.from("logistics_requests").update({ status })
     .eq("id", requestId).eq("status", expectedStatus).select("id").maybeSingle<{ id: string }>();
-  if (error || !data) return { error: "No se pudo guardar: faltan permisos o la solicitud ha cambiado. Actualiza la pagina." };
+  if (error || !data) return { error: "No se pudo guardar: faltan permisos o la solicitud ha cambiado. Actualiza la página." };
   revalidatePath("/dashboard/requests");
+  revalidatePath("/dashboard");
   revalidatePath(`/dashboard/requests/${requestId}`);
   return { success: "Estado actualizado." };
 }

@@ -7,11 +7,12 @@ export const requirePersonalAccess = cache(async () => {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) redirect("/auth/sign-in");
   const { data: profile, error } = await supabase.from("profiles")
-    .select("full_name, is_active, headquarters_id, app_roles(code, name)")
+    .select("full_name, is_active, headquarters_id, is_logistics_contact, app_roles(code, name)")
     .eq("id", user.id)
     .maybeSingle<{
       full_name: string | null;
       is_active: boolean;
+      is_logistics_contact: boolean;
       headquarters_id: string | null;
       app_roles: { code: string; name: string } | null;
     }>();

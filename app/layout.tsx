@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "IAE Logistica",
-  description: "Inventario y logistica para operaciones de rescate con Supabase y Vercel."
+  title: "IAE Logística",
+  description: "Inventario, material personal y logística para los equipos de rescate de IAE."
 };
 
 export default function RootLayout({

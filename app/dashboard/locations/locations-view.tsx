@@ -193,10 +193,9 @@ export async function LocationsView({ view }: { view: "containers" | "physical" 
   const itemsByContainer = new Map<string, ContainerItemRow[]>();
 
   for (const item of containerItems ?? []) {
-    itemsByContainer.set(item.container_id, [
-      ...(itemsByContainer.get(item.container_id) ?? []),
-      item
-    ]);
+    const entries = itemsByContainer.get(item.container_id) ?? [];
+    entries.push(item);
+    itemsByContainer.set(item.container_id, entries);
   }
 
   const formOptions = {

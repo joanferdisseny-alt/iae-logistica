@@ -65,9 +65,13 @@ test("line validation rejects missing revision, invalid quantities and undocumen
   assert.deepEqual(h.calls[0], ["save_checklist_item", { p_line_id: id, p_revision: 3, p_result: "missing", p_quantity: 1.125, p_notes: "Faltan piezas" }]);
 });
 
-test("quick confirmation lets SQL supply the full expected quantity and clears stale incident notes", async () => {
+test("quick confirmation cannot silently overwrite a selected incident", async () => {
   const h = harness();
-  assert.ok((await h.actions.saveChecklistLine({}, form({ lineId: id, revision: "2", result: "damaged", quantity: "bad", notes: "Old issue", intent: "ok" }))).success);
+  for (const result of ["damaged", "missing", "misplaced", "consumed"]) {
+    assert.ok((await h.actions.saveChecklistLine({}, form({ lineId: id, revision: "2", result, quantity: "1", notes: "Old issue", intent: "ok" }))).error);
+  }
+  assert.equal(h.calls.length, 0);
+  assert.ok((await h.actions.saveChecklistLine({}, form({ lineId: id, revision: "2", result: "pending", intent: "ok" }))).success);
   assert.deepEqual(h.calls[0], ["save_checklist_item", { p_line_id: id, p_revision: 2, p_result: "ok", p_quantity: null, p_notes: "" }]);
 });
 
@@ -88,7 +92,7 @@ test("all actions authenticate first and database failures do not report success
     assert.equal(h.calls.length, 0);
   }
   const h = harness({ error: { code: "40001", message: "Recarga antes de guardar" } });
-  assert.equal((await h.actions.saveChecklistLine({}, form({ lineId: id, revision: "0", intent: "ok" }))).error, "Recarga antes de guardar");
+  assert.equal((await h.actions.saveChecklistLine({}, form({ lineId: id, revision: "0", result: "pending", intent: "ok" }))).error, "Recarga antes de guardar");
   assert.equal(h.paths.length, 0);
   assert.match(model.checklistError({ code: "PGRST202" }), /upgrade-checklists/);
 });

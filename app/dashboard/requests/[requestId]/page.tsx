@@ -20,6 +20,15 @@ export default async function RequestPage({ params }: { params: Promise<{ reques
     .select("id, actor_id, from_status, to_status, created_at").eq("request_id", request.id)
     .order("created_at", { ascending: true }).order("id", { ascending: true })
     .returns<{ id: string; actor_id: string; from_status: RequestStatus | null; to_status: RequestStatus; created_at: string }[]>();
+  const ids = [...new Set([request.created_by, ...(history ?? []).map(event => event.actor_id)])]
+    .filter(id => id && id !== user.id);
+  const names = new Map<string, string>();
+  if (ids.length && (isAdmin || isLogisticsContact)) {
+    const { data } = await supabase.from("profiles").select("id, full_name").in("id", ids)
+      .returns<{ id: string; full_name: string | null }[]>();
+    for (const person of data ?? []) if (person.full_name) names.set(person.id, person.full_name);
+  }
+  const participant = (id: string) => id === user.id ? "Tú" : names.get(id) ?? (id ? "Miembro · " + id.slice(0, 8) : "Sistema");
   const canManage = isAdmin || (isLogisticsContact && profile.headquarters_id === request.headquarters_id);
   const options = allowedStatuses(request.status, canManage, request.created_by === user.id);
   return <div className="ec-page">
@@ -36,12 +45,12 @@ export default async function RequestPage({ params }: { params: Promise<{ reques
         </div>
         <p className="ec-help">Creada: {formatRequestDate(request.created_at)}. Actualizada: {formatRequestDate(request.updated_at)}.</p>
         {request.item_id && roleCode !== "volunteer" && <div><Link className="ec-btn" href={`/dashboard/inventory/${request.item_id}`}>Ver ficha del artículo referenciado</Link></div>}
-        <p className="ec-help" style={{ overflowWrap: "anywhere" }}>Solicitante: {request.created_by === user.id ? "Tu" : request.created_by}</p>
+        <p className="ec-help" style={{ overflowWrap: "anywhere" }}>Solicitante: {participant(request.created_by)}</p>
         {request.notes && <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{request.notes}</p>}
         <RequestStatusForm requestId={request.id} status={request.status} options={options} />
         {!options.length && <p className="ec-help">{["completed", "cancelled"].includes(request.status)
           ? "Solicitud cerrada. El historial se conserva."
-          : "El responsable de logistica de tu sede gestiona el estado."}</p>}
+          : "El responsable de logística de tu sede gestiona el estado."}</p>}
       </div>
     </section>
     <section className="ec-card">
@@ -49,8 +58,8 @@ export default async function RequestPage({ params }: { params: Promise<{ reques
       <div className="ec-card-body">
         {historyError ? <p className="ec-error" role="alert">No se pudo cargar el historial.</p>
           : <ol className="ec-stack">{history?.map((event) => <li key={event.id}>
-            <strong>{event.from_status ? `${statusLabels[event.from_status]} > ` : "Creacion: "}{statusLabels[event.to_status]}</strong>
-            <div className="ec-help" style={{ overflowWrap: "anywhere" }}>{formatRequestDate(event.created_at)} / {event.actor_id === user.id ? "Tu" : event.actor_id}</div>
+            <strong>{event.from_status ? `${statusLabels[event.from_status]} > ` : "Creación: "}{statusLabels[event.to_status]}</strong>
+            <div className="ec-help" style={{ overflowWrap: "anywhere" }}>{formatRequestDate(event.created_at)} / {participant(event.actor_id)}</div>
           </li>)}</ol>}
       </div>
     </section>

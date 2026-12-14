@@ -150,6 +150,7 @@ test('stock QR page is read-only, keeps zero-balance labels and fails closed on 
     inventory_stock_lots: { code: 'L1', expiration_date: null }, inventory_containers: { name: 'Intervencion', locations: { name: 'Estante 1' } } };
   const QrModal = () => null;
   const { default: page } = load('app/dashboard/stock/[positionId]/page.tsx', {
+    '@/lib/inventory/expiry-status': { inventoryToday: () => '2026-12-14' },
     'next/link': ({ children, ...props }) => React.createElement('a', props, children),
     'next/navigation': { notFound: () => { throw Error('NOT_FOUND'); } },
     '@/app/dashboard/qr-modal': { QrModal }, '@/app/dashboard/checklists/scan-model': scan,
@@ -163,9 +164,11 @@ test('stock QR page is read-only, keeps zero-balance labels and fails closed on 
   assert.match(html, /No quedan existencias/); assert.match(html, /Checklists de esta caja/); assert.match(html, /no registra ninguna comprobación/);
   assert.equal(all(tree).find(n => n.type === QrModal).props.path, scan.stockQrPath(positionId));
   assert.equal(JSON.stringify(reads), JSON.stringify([['id', positionId]]));
+  data.inventory_stock_lots.expiration_date = '2026-12-13';
+  assert.match(renderToStaticMarkup(await page({ params: Promise.resolve({ positionId }) })), /Lote caducado/);
   data = null; await assert.rejects(page({ params: Promise.resolve({ positionId }) }), /NOT_FOUND/);
   await assert.rejects(page({ params: Promise.resolve({ positionId: 'bad' }) }), /NOT_FOUND/);
-  assert.equal(reads.length, 2);
+  assert.equal(reads.length, 3);
 });
 
 test('unauthenticated stock QR GET retains its destination and refreshed cookies at login, not on actions', async () => {
@@ -175,9 +178,9 @@ test('unauthenticated stock QR GET retains its destination and refreshed cookies
   }
   const { middleware } = load('middleware.ts', {
     'next/server': { NextResponse: { next: () => response(), redirect: url => response(url) } },
-    '@supabase/ssr': { createServerClient: (_url,_key,options) => ({ auth: { getUser: async () => {
+    '@supabase/ssr': { createServerClient: (_url,_key,options) => ({ auth: { getClaims: async () => {
       options.cookies.setAll([{ name: 'session', value: 'renewed', options: { httpOnly: true } }]);
-      return { data: { user } };
+      return { data: user ? { claims: { sub: user.id } } : null };
     } } }) }
   }, { process: { env: {} } });
   const request = method => ({ method, cookies: { getAll: () => [], set() {} }, nextUrl: {
@@ -187,6 +190,11 @@ test('unauthenticated stock QR GET retains its destination and refreshed cookies
   assert.equal(result.redirect.pathname, '/auth/sign-in');
   assert.equal(result.redirect.searchParams.get('next'), scan.stockQrPath(positionId));
   assert.equal(result.cookies.getAll()[0].value, 'renewed');
+  for (const path of ['/dashboard/inventory/abc?section=stock', '/dashboard/locations/containers/abc', '/dashboard/checklists/abc']) {
+    const req = request('GET');
+    req.nextUrl.clone = () => new URL('https://logistica.example' + path + (path.includes('?') ? '&' : '?') + '_rsc=123');
+    assert.equal((await middleware(req)).redirect.searchParams.get('next'), path);
+  }
   assert.equal((await middleware(request('POST'))).redirect, undefined);
   user = { id }; assert.equal((await middleware(request('GET'))).redirect, undefined);
 });

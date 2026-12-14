@@ -7,14 +7,14 @@ const areas: WorkspaceArea[] = [
   { id: "catalog", label: "Catálogo", icon: "box", links: [
     { href: "/dashboard/catalog", label: "Productos", icon: "catalog", keywords: "artículos inventario explorar catálogo" },
     { href: "/dashboard/templates/categories", label: "Categorías", icon: "folder", adminOnly: true },
-    { href: "/dashboard/imports", label: "Importar stock", icon: "import", adminOnly: true }
+    { href: "/dashboard/imports", label: "Importar stock", icon: "import", keywords: "csv excel cargar existencias", adminOnly: true }
   ] },
   { id: "warehouse", label: "Almacén", icon: "pin", links: [
-    { href: "/dashboard/receiving", label: "Recibir material", icon: "scan" },
+    { href: "/dashboard/receiving", label: "Recibir material", icon: "scan", keywords: "código de barras escanear lector" },
     { href: "/dashboard/locations", label: "Cajas y kits", icon: "box" },
     { href: "/dashboard/locations/physical", label: "Ubicaciones físicas", icon: "pin" },
-    { href: "/dashboard/checklists", label: "Checklists", icon: "check" },
-    { href: "/dashboard/requests", label: "Solicitudes", icon: "request" }
+    { href: "/dashboard/checklists", label: "Checklists", icon: "check", keywords: "revisión retorno comprobar caja incidencias" },
+    { href: "/dashboard/requests", label: "Solicitudes", icon: "request", keywords: "pedir material" }
   ] },
   { id: "people", label: "Personas", icon: "users", links: [
     { href: "/dashboard/volunteers", label: "Voluntarios y entregas", icon: "users", adminOnly: true },
@@ -31,9 +31,10 @@ const areas: WorkspaceArea[] = [
 export function workspaceAreas(role: string): WorkspaceArea[] {
   if (role === "volunteer") return [{ id: "personal", label: "Mi espacio", icon: "users", links: [
     { href: "/dashboard/personal", label: "Mi material", icon: "personal" },
-    { href: "/dashboard/requests", label: "Mis solicitudes", icon: "request" }
+    { href: "/dashboard/requests", label: "Mis solicitudes", icon: "request", keywords: "pedir material" }
   ] }];
-  return areas.map(area => ({ ...area, links: area.links.filter(link => !link.adminOnly || role === "admin") }))
+  return areas.map(area => ({ ...area, links: area.links.filter(link => !link.adminOnly || role === "admin")
+    .map(link => link.icon === "scan" && role !== "admin" ? { ...link, label: "Consultar código" } : link) }))
     .filter(area => area.links.length);
 }
 

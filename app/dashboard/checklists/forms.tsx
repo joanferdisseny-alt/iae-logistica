@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useRef, useState } from "react";
+import { useActionState, useId, useRef, useState, type ReactNode } from "react";
 import { createChecklist, saveChecklistLine, closeChecklist } from "./actions";
 import { eventLabels, resultLabels, type BoxOption, type ChecklistLine, type CheckResult } from "./model";
 import { newChecklistId } from "./id";
@@ -50,9 +50,33 @@ function CreateChecklistForm({ id, boxes, defaultContainerId, today }: { id: str
   </form>;
 }
 
+export function ChecklistFilter({ children, total, remaining, issues }: {
+  children: ReactNode; total: number; remaining: number; issues: number;
+}) {
+  const [filter, setFilter] = useState("all");
+  const options = [
+    { id: "all", label: "Todos", count: total },
+    { id: "pending", label: "Pendientes", count: remaining },
+    { id: "issue", label: "Incidencias", count: issues }
+  ];
+  return <>
+    <div role="group" aria-label="Filtrar artículos por resultado" className="ec-actions">
+      {options.map(option => <button key={option.id} type="button" aria-pressed={option.id === filter}
+        className={option.id === filter ? "ec-btn ec-btn-primary" : "ec-btn"} onClick={() => setFilter(option.id)}>
+        {option.label} ({option.count})
+      </button>)}
+    </div>
+    <div className="ec-checklist-lines" data-filter={filter}>{children}</div>
+    {filter !== "all" && !options.find(option => option.id === filter)?.count &&
+      <p className="ec-help" role="status">{filter === "pending" ? "No quedan artículos pendientes." : "No se han registrado incidencias."}</p>}
+  </>;
+}
+
 export function ChecklistLineForm({ line }: { line: ChecklistLine }) {
   const [state, action, pending] = useActionState(saveChecklistLine, {});
   const [result, setResult] = useState<CheckResult>(line.result);
+  const [quantity, setQuantity] = useState(String(line.returned_quantity ?? 0));
+  const [notes, setNotes] = useState(line.notes);
   const hasIssue = !["pending", "ok"].includes(result);
   return <form action={action} className="ec-stack">
     <fieldset disabled={pending} className="ec-checklist-fieldset ec-stack">
@@ -62,15 +86,16 @@ export function ChecklistLineForm({ line }: { line: ChecklistLine }) {
           {Object.entries(resultLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
         {hasIssue && <label className="ec-label"><span>Cantidad devuelta a la caja</span>
-          <input className="ec-input" type="number" name="quantity" min={0} max={line.expected_quantity} step="0.001" defaultValue={line.returned_quantity ?? 0} />
+          <input className="ec-input" type="number" inputMode="decimal" name="quantity" min={0} max={line.expected_quantity} step="0.001" required value={quantity} onChange={event => setQuantity(event.target.value)} />
         </label>}
       </div>
       {hasIssue && <label className="ec-label"><span>Incidencia / dónde está el material</span>
-        <textarea className="ec-textarea" name="notes" maxLength={2000} rows={2} defaultValue={line.notes} />
+        <textarea className="ec-textarea" name="notes" minLength={3} required maxLength={2000} rows={2} value={notes} onChange={event => setNotes(event.target.value)} />
       </label>}
       <div className="ec-row ec-row-wrap">
-        <button className="ec-btn ec-btn-primary" name="intent" value="ok" formNoValidate disabled={pending}>Todo en su sitio</button>
-        <button className="ec-btn" name="intent" value="save" disabled={pending}>{pending ? "Guardando..." : "Guardar resultado"}</button>
+        {result === "pending" && line.result === "pending" ?
+          <button className="ec-btn ec-btn-primary" name="intent" value="ok" disabled={pending}>{pending ? "Guardando..." : "Todo en su sitio"}</button> :
+          <button className="ec-btn ec-btn-primary" name="intent" value="save" disabled={pending}>{pending ? "Guardando..." : hasIssue ? "Guardar incidencia" : result === "pending" ? "Volver a pendiente" : "Guardar resultado"}</button>}
       </div>
       {state.error && <p className="ec-error" role="alert">{state.error}</p>}
       {state.success && <p className="ec-success" role="status">{state.success}</p>}

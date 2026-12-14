@@ -252,14 +252,17 @@ export async function handleNotificationCron(request: Request, dependencies: Dep
       return true;
     });
     const warningDays = recipients.reduce((days, recipient) => Math.max(days, recipient.expiry_warning_days), DEFAULT_WARNING_DAYS);
-    const locations = new Map((await readAll<Location>((start, end) => db.from("locations")
-      .select("id, name, headquarters_id, parent_location_id").order("id").range(start, end).returns<Location[]>(), "locations_read")).map((location) => [location.id, location]));
-    const items = await readAll<Item>((start, end) => db.from("inventory_items")
-      .select("id, name, headquarters_id, location_id, expiration_date, maintenance_due_at, status, operational_status, current_stock, minimum_stock, unit, inventory_container_items(inventory_containers(name, headquarters_id, location_id))")
-      .order("id").range(start, end).returns<Item[]>(), "inventory_read");
-    const positions = await readAll<StockPlacement>((start,end) => db.from("inventory_stock_positions")
-      .select("id, item_id, quantity, location_id, inventory_containers(name, headquarters_id, location_id), inventory_stock_lots(code, expiration_date)")
-      .order("id").range(start,end).returns<StockPlacement[]>(), "stock_positions_read");
+    const [locationRows, items, positions] = await Promise.all([
+      readAll<Location>((start, end) => db.from("locations")
+        .select("id, name, headquarters_id, parent_location_id").order("id").range(start, end).returns<Location[]>(), "locations_read"),
+      readAll<Item>((start, end) => db.from("inventory_items")
+        .select("id, name, headquarters_id, location_id, expiration_date, maintenance_due_at, status, operational_status, current_stock, minimum_stock, unit, inventory_container_items(inventory_containers(name, headquarters_id, location_id))")
+        .order("id").range(start, end).returns<Item[]>(), "inventory_read"),
+      readAll<StockPlacement>((start,end) => db.from("inventory_stock_positions")
+        .select("id, item_id, quantity, location_id, inventory_containers(name, headquarters_id, location_id), inventory_stock_lots(code, expiration_date)")
+        .order("id").range(start,end).returns<StockPlacement[]>(), "stock_positions_read")
+    ]);
+    const locations = new Map(locationRows.map(location => [location.id, location]));
     const positionsByItem = new Map<string, StockPlacement[]>();
     for (const position of positions) {
       const rows = positionsByItem.get(position.item_id) ?? [];

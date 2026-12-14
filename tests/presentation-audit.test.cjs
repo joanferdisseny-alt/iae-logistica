@@ -15,11 +15,73 @@ function load(file, mocks = {}) {
 }
 const all = node => Array.isArray(node) ? node.flatMap(all) : !node || typeof node !== 'object' ? [] : [node, ...all(node.props?.children)];
 const Link = ({ children, prefetch, ...props }) => React.createElement('a', props, children);
+const hooks = require('./form-hooks.cjs');
+
+test('a missing QR offers a safe return without requiring inventory privileges', () => {
+  const Page = load('app/dashboard/not-found.tsx', { 'next/link': Link }).default;
+  const html = renderToStaticMarkup(Page());
+  assert.match(html, /href="\/dashboard"/);
+  assert.match(html, /href="\/dashboard\/personal"/);
+  assert.doesNotMatch(html, /\/dashboard\/inventory/);
+});
+
+test('requests require an explicit choice even when cancellation is the only action', () => {
+  const ui = hooks();
+  const { RequestStatusForm } = load('app/dashboard/requests/forms.tsx', {
+    react: ui.react, './model': load('app/dashboard/requests/model.ts'), './material-fields': {}, './actions': {}
+  });
+  const tree = ui.render(RequestStatusForm, { status: 'pending', requestId: 'id', options: ['cancelled'] });
+  const select = all(tree).find(n => n.type === 'select');
+  assert.equal(select.props.defaultValue, '');
+  assert.equal(select.props.required, true);
+  assert.deepEqual(all(select).filter(n => n.type === 'option').map(n => n.props.value), ['', 'cancelled']);
+});
+
+test('a request keeps quantity and notes after validation fails', async () => {
+  const ui = hooks(), fields = hooks();
+  const { RequestMaterialFields } = load('app/dashboard/requests/material-fields.tsx', { react: fields.react, './actions': {} });
+  const { CreateRequestModal } = load('app/dashboard/requests/forms.tsx', {
+    react: { ...ui.react, useId: () => 'id' }, './model': {}, './material-fields': { RequestMaterialFields },
+    './actions': { createRequest: async () => ({ error: 'Revisa la solicitud' }) }
+  });
+  const render = () => all(ui.render(CreateRequestModal, { headquarters: [{ id: 'site' }], personal: true }));
+  const controls = () => all(fields.render(RequestMaterialFields, { headquartersId: 'site', personal: true }));
+  const quantity = () => controls().find(n => n.props.name === 'quantity').props;
+  const notes = () => render().find(n => n.props.name === 'notes').props;
+  notes().onChange({ target: { value: 'Entrenamiento' } });
+  quantity().onChange({ target: { value: '4' } });
+  await render().find(n => n.type === 'form').props.action(new FormData());
+  assert.ok(render().some(n => n.props.role === 'alert'));
+  assert.equal(quantity().value, '4');
+  assert.equal(notes().value, 'Entrenamiento');
+});
+
+test('one destination follows exact pack totals, multiple destinations preserve manual quantities', () => {
+  const ui = hooks();
+  const { ReceiptForm } = load('app/dashboard/receiving/receipt-form.tsx', {
+    react: ui.react, './model': load('app/dashboard/receiving/model.ts'), './actions': {}, '../checklists/id': {}
+  });
+  const props = { barcode: { id: 'sku', units_per_pack: 1.125, inventory_items: { unit: 'kg' } },
+    containers: [], locations: [], onLock() {} };
+  const render = () => all(ui.render(ReceiptForm, props));
+  const packs = value => render().find(n => n.props.type === 'number').props.onChange({ target: { value } });
+  const quantities = () => render().filter(n => n.props.inputMode === 'decimal').map(n => n.props.value);
+  packs('3');
+  assert.deepEqual(quantities(), ['3,375']);
+  render().find(n => n.props.children === 'Añadir destino').props.onClick();
+  packs('4');
+  assert.deepEqual(quantities(), ['3,375', '']);
+  render().find(n => n.props['aria-label'] === 'Quitar destino 2').props.onClick();
+  assert.deepEqual(quantities(), ['4,5']);
+});
 
 test('public landing explains current roles without promising editor stock mutations', () => {
-  const Page = load('app/page.tsx', { 'next/link': Link }).default;
+  const access = load('app/auth/access.tsx', { 'next/link': Link, 'next/image': () => null, './access.css': {}, './sign-in/form': { SignInForm: () => null } });
+  const Page = load('app/page.tsx', { 'next/link': Link, './auth/access': access }).default;
   const html = renderToStaticMarkup(Page());
-  for (const role of ['Administrador', 'Editor', 'Lector']) assert.ok(html.includes(role));
+  for (const role of ['Administrador', 'Editor', 'Lector', 'Voluntario']) assert.ok(html.includes(role));
+  assert.match(html, /mode=activate/);
+  assert.match(html, /mode=recover/);
   assert.doesNotMatch(html, /Base inicial|Modelo inicial|Ruta de construcción|Operador|Registra entradas\/salidas/);
   assert.match(html, /crea fichas de artículos/);
 });
@@ -29,7 +91,7 @@ test('dashboard only offers administration to admins and exposes operational sec
     const page = load('app/dashboard/page.tsx', {
       'next/link': Link,
       './icons': load('app/dashboard/icons.tsx'),
-      '@/lib/auth/context': { requireAccess: async () => ({ isAdmin: role === 'admin' }) }
+      '@/lib/auth/context': { requireAccess: async () => ({ roleCode: role, isAdmin: role === 'admin', profile: { headquarters_id: 'site' }, supabase: { from: () => ({ select() { return this }, eq() { return this }, count: 0 }) } }) }
     }).default;
     const html = renderToStaticMarkup(await page());
     for (const route of ['templates', 'users', 'headquarters']) {
@@ -39,6 +101,9 @@ test('dashboard only offers administration to admins and exposes operational sec
       assert.ok(html.includes(`href="/dashboard/${route}"`));
     }
     assert.match(html, /Panel de trabajo/);
+    assert.equal(html.includes("Recibir material"), role === 'admin');
+    assert.equal(html.includes("Consultar código"), role !== 'admin');
+    assert.equal(html.includes("Puedes añadir un artículo"), role !== 'reader');
     assert.match(html, /href="\/dashboard\/inventory\?status=low"/);
     assert.match(html, /href="\/dashboard\/inventory\?status=expired"/);
     assert.match(html, /href="\/dashboard\/inventory\?operational_status=repair"/);

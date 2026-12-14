@@ -15,7 +15,8 @@ test('member accounts: reconcile legacy records, atomic provisioning, retries an
     create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
     create table storage.objects(id uuid,bucket_id text,name text); alter table storage.objects enable row level security;`);
   const install = fs.readFileSync('supabase/install.sql','utf8').replace('create extension if not exists "pgcrypto";','')
-    .replace("if not exists(select 1 from iae_internal.migrations where version='202610060002_member_accounts.sql') then",'if false then');
+    .replace("if not exists(select 1 from iae_internal.migrations where version='202610060002_member_accounts.sql') then",'if false then')
+    .replace("if not exists(select 1 from iae_internal.migrations where version='202612140001_policy_plans.sql') then",'if false then');
   await db.exec(install);
   const scalar = async (sql, args=[]) => Object.values((await db.query(sql,args)).rows[0])[0];
   const [site, foreign] = (await db.query('select id from headquarters order by id limit 2')).rows.map(r => r.id);
@@ -29,6 +30,7 @@ test('member accounts: reconcile legacy records, atomic provisioning, retries an
   const delivery = randomUUID();
   await db.query("insert into volunteer_deliveries(id,volunteer_id,item_id,material,quantity,historical,notes,payload,created_by) values($1,$2,$3,'Polo',2,true,'Antigua','{}',$4)",[delivery,legacy,item,admin]);
   await db.exec(fs.readFileSync('supabase/upgrade-member-accounts.sql','utf8'));
+  await db.exec(fs.readFileSync('supabase/upgrade-policy-plans.sql','utf8'));
   const as = async id => { await db.exec('reset role'); await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]); await db.exec('set role authenticated'); };
   const prepare = (id,rows) => scalar("select prepare_member_accounts($1,'usuarios.csv',$2)",[id,JSON.stringify(rows)]);
   const row = (extra={}) => ({ name:'Persona nueva',email:'new@example.org',site,role:'volunteer',...extra });

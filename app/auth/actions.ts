@@ -41,10 +41,10 @@ export async function signIn(
     return { error: "El servicio de acceso no está disponible. Inténtalo más tarde o contacta con un administrador." };
   }
 
-  const safeNext = next.startsWith("/dashboard") && !next.includes("\\") &&
-    (next === "/dashboard" || next.startsWith("/dashboard/") || next.startsWith("/dashboard?"))
-    ? next : "/dashboard";
-  redirect(safeNext);
+  // Only dashboard paths with ordinary route segments; keep encoded search terms intact.
+  const path = next.split(/[?#]/, 1)[0];
+  const safe = /^\/dashboard(?:\/[a-zA-Z0-9_-]+)*\/?$/.test(path) && !/[\p{Cc}\\]/u.test(next);
+  redirect(safe ? next : "/dashboard");
 }
 
 export async function signOut() {

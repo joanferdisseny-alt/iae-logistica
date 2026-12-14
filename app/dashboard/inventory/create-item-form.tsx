@@ -103,6 +103,16 @@ export function CreateInventoryItemForm({
   const visibleLocations = locations.filter(option => option.headquarters_id === selectedHeadquarters);
   const visibleContainers = containers.filter(option => option.headquarters_id === selectedHeadquarters);
 
+  if (!onCreated && state && "itemId" in state && state.itemId) {
+    return <div className="ec-stack">
+      <p className="ec-success" role="status">Artículo creado · {state.itemName}</p>
+      <div className="ec-actions">
+        <Link className="ec-btn ec-btn-primary" href={`/dashboard/inventory/${state.itemId}`}>Abrir ficha</Link>
+        <Link className="ec-btn" href={`/dashboard/inventory/${state.itemId}?section=stock`}>Ver existencias y ubicaciones</Link>
+      </div>
+      <p className="ec-help">Para añadir otro artículo, cierra esta ventana y pulsa «Nuevo artículo».</p>
+    </div>;
+  }
   if (!templates.length) {
     return (
       <div className="ec-stack">
@@ -303,7 +313,7 @@ export function CreateInventoryItemForm({
 
       </fieldset>
 
-      {state?.error ? <p className="ec-error">{state.error}</p> : null}
+      {state?.error ? <p className="ec-error" role="alert">{state.error}</p> : null}
       {creationUncertain && <p className="ec-help">Hay un alta sin confirmar. Se reenviarán los datos originales guardados, no los campos que se muestran ahora.</p>}
       {state?.success ? <p className="ec-success">{state.success}</p> : null}
 
